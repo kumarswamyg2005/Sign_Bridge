@@ -1852,7 +1852,7 @@
                 const overlay = document.getElementById('easterEggPanel');
                 overlay.style.display = 'flex';
                 confetti({ particleCount: 200, spread: 360 });
-                fetch('http://localhost:5001/easter-egg').catch(() => { });
+                fetch('/easter-egg').catch(() => { });
                 setTimeout(() => { overlay.style.display = 'none'; }, 4000);
                 return;
             }
@@ -1863,7 +1863,7 @@
             document.getElementById('wordBar').innerHTML = `<div style="padding:4px; font-weight:600; color:var(--text-secondary);">Analyzing translation model...</div>`;
 
             try {
-                const response = await fetch('http://localhost:5001/process-sentence', {
+                const response = await fetch('/process-sentence', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ sentence: text, language: currentLang })

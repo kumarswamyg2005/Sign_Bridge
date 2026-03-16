@@ -1342,6 +1342,28 @@
                                 Awaiting Sign...
                             </div>
                         </div>
+
+                        <!-- Recording / Transcript Box -->
+                        <div
+                            style="margin-top: 10px; padding: 12px; background: var(--bg-surface); border: 1px solid var(--bg-border); border-radius: 8px;">
+                            <div
+                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 8px;">
+                                <span style="font-size: 14px; font-weight: 500; color: var(--text-secondary);">Sign
+                                    Transcript<span id="recordingIndicator"
+                                        style="display: none; color: #f87171; font-weight: bold; margin-left: 8px;">●
+                                        REC</span></span>
+                                <div>
+                                    <button id="toggleRecordBtn" onclick="toggleRecording()"
+                                        style="background: var(--accent-primary); color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s;">Start
+                                        Recording</button>
+                                    <button onclick="clearTranscript()"
+                                        style="background: transparent; color: var(--text-tertiary); border: 1px solid var(--text-tertiary); padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-left: 6px;">Clear</button>
+                                </div>
+                            </div>
+                            <div id="transcriptBox"
+                                style="min-height: 48px; background: var(--bg-elevated); border-radius: 6px; padding: 12px; font-size: 20px; font-weight: bold; font-family: monospace; color: var(--text-primary); letter-spacing: 2px; word-wrap: break-word;">
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1453,6 +1475,37 @@
         let cameraActive = false;
         let globalCamera = null;
 
+        // Transcript Variables
+        let isRecording = false;
+        let transcriptText = "";
+        let currentStableLetter = "";
+        let letterHoldFrames = 0;
+        const FRAMES_TO_CONFIRM = 25; // Roughly 1 second to confirm a clear sign
+
+        function toggleRecording() {
+            const btn = document.getElementById('toggleRecordBtn');
+            const ind = document.getElementById('recordingIndicator');
+            isRecording = !isRecording;
+            if (isRecording) {
+                btn.innerText = "Stop Recording";
+                btn.style.background = "var(--bg-elevated)";
+                btn.style.border = "1px solid var(--accent-red)";
+                btn.style.color = "var(--accent-red)";
+                ind.style.display = "inline-inline";
+            } else {
+                btn.innerText = "Start Recording";
+                btn.style.background = "var(--accent-primary)";
+                btn.style.border = "none";
+                btn.style.color = "white";
+                ind.style.display = "none";
+            }
+        }
+
+        function clearTranscript() {
+            transcriptText = "";
+            document.getElementById('transcriptBox').innerText = "";
+        }
+
         function onResults(results) {
             // Match canvas size to video stream
             if (canvasElement.width !== videoElement.videoWidth) {
@@ -1485,36 +1538,75 @@
 
                 // Thumb logic: is the tip further outward than the middle knuckle?
                 const thumbOpen = Math.abs(landmarks[4].x - landmarks[17].x) > Math.abs(landmarks[2].x - landmarks[17].x);
+                
+                // Advanced measurements
+                const indexThumbDist = Math.hypot(landmarks[8].x - landmarks[4].x, landmarks[8].y - landmarks[4].y);
+                const isTouching = indexThumbDist < 0.05; // O or F
+                const indexMiddleDist = Math.hypot(landmarks[8].x - landmarks[12].x, landmarks[8].y - landmarks[12].y);
+                const thumbIsTucked = landmarks[4].x > landmarks[5].x && landmarks[4].x < landmarks[17].x;
 
                 let detectedLetter = "Evaluating...";
 
-                // Simple Heuristics for a few clear letters:
-                if (thumbOpen && !indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
+                // Comprehensive Heuristics for Alphabets
+                if (isTouching && middleOpen && ringOpen && pinkyOpen) {
+                    detectedLetter = "F";
+                } else if (isTouching && !middleOpen && !ringOpen && !pinkyOpen) {
+                    detectedLetter = "O";
+                } else if (thumbOpen && !indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
                     detectedLetter = "A";
                 } else if (!thumbOpen && indexOpen && middleOpen && ringOpen && pinkyOpen) {
                     detectedLetter = "B";
-                } else if (!thumbOpen && indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
-                    detectedLetter = "D / 1";
-                } else if (!thumbOpen && indexOpen && middleOpen && !ringOpen && !pinkyOpen) {
-                    detectedLetter = "V / 2";
-                } else if (!thumbOpen && indexOpen && middleOpen && ringOpen && !pinkyOpen) {
-                    detectedLetter = "W / 6";
                 } else if (thumbOpen && indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
                     detectedLetter = "L";
+                } else if (!thumbOpen && indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
+                    detectedLetter = "D / 1 / Z"; 
+                } else if (!thumbOpen && indexOpen && middleOpen && !ringOpen && !pinkyOpen) {
+                    if (indexMiddleDist > 0.05) detectedLetter = "V / 2";
+                    else detectedLetter = "U / R";
+                } else if (!thumbOpen && indexOpen && middleOpen && ringOpen && !pinkyOpen) {
+                    detectedLetter = "W / 6";
+                } else if (thumbOpen && indexOpen && middleOpen && !ringOpen && !pinkyOpen) {
+                    detectedLetter = "3";
                 } else if (thumbOpen && !indexOpen && !middleOpen && !ringOpen && pinkyOpen) {
                     detectedLetter = "Y";
                 } else if (!thumbOpen && !indexOpen && !middleOpen && !ringOpen && pinkyOpen) {
-                    detectedLetter = "I";
+                    detectedLetter = "I / J";
+                } else if (thumbOpen && indexOpen && middleOpen && ringOpen && pinkyOpen) {
+                    detectedLetter = "5 / C";
+                } else if (indexOpen && !middleOpen && !ringOpen && pinkyOpen) {
+                    detectedLetter = "Rock On 🤘"; // Fun easter egg!
                 } else if (!thumbOpen && !indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
-                    // Fists can look like S, E, etc.
-                    detectedLetter = "S";
+                    // Closed Fists (S, E, M, N, T)
+                    if (landmarks[4].y > landmarks[6].y) detectedLetter = "E / S";
+                    else detectedLetter = "M / N / T";
                 }
 
+                // Update UI Display for current frame
                 detectedSignDisplay.innerText = "Detected Sign: " + detectedLetter;
                 if (detectedLetter !== "Evaluating...") {
                     detectedSignDisplay.style.color = "#34d399"; // Green on match
+                    
+                    // --- Recording / Accumulation Logic ---
+                    if (detectedLetter === currentStableLetter) {
+                        letterHoldFrames++;
+                        if (letterHoldFrames === FRAMES_TO_CONFIRM && isRecording) {
+                            // Extract just the primary letter if it's a grouped match (e.g. "D / 1 / Z" -> "D")
+                            let charToAppend = detectedLetter.split(" / ")[0].replace("Rock On 🤘", " ");
+                            transcriptText += charToAppend;
+                            document.getElementById('transcriptBox').innerText = transcriptText;
+                            
+                            // Visual flash to confirm recording
+                            detectedSignDisplay.style.color = "#ffffff";
+                            setTimeout(() => { detectedSignDisplay.style.color = "#34d399"; }, 200);
+                        }
+                    } else {
+                        currentStableLetter = detectedLetter;
+                        letterHoldFrames = 0;
+                    }
                 } else {
                     detectedSignDisplay.style.color = "#7B61FF"; // Purple while tracking
+                    currentStableLetter = "";
+                    letterHoldFrames = 0;
                 }
             } else {
                 detectedSignDisplay.innerText = "Awaiting Sign...";
